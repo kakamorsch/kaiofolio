@@ -605,5 +605,75 @@ export default {
         },
       ],
     },
+    contextEngine: {
+      metaTitle: 'Context Engine: Cortando até 91% dos Tokens de Agentes em Odin | Kaio Morsch',
+      metaDescription: 'Como construí um proxy e CLI em Odin com Data-Oriented Design que corta 76% a 91% dos tokens em agentes ReAct com menos de 0,5 ms de overhead.',
+      badge: 'Artigo Técnico',
+      readTime: 'Leitura: 7 min',
+      title: 'Context Engine: Como Usei Odin e Data-Oriented Design para Cortar até 91% dos Tokens dos Meus Agentes de IA',
+      author: 'Por Kaio Vítor Morsch',
+      repoCtaLabel: 'Ver Repositório no GitHub',
+      metrics: [
+        { value: '-76% a -91%', label: 'Redução de Tokens' },
+        { value: '5,5x', label: 'TTFT Mais Rápido' },
+        { value: '0,38 ms', label: 'Ciclo Típico (32 KB)' },
+        { value: '17 µs', label: 'Pós-Stream (2 KB)' },
+      ],
+      introParagraphs: [
+        'Há um bom tempo venho usando e abusando de modelos de IA no dia a dia. Isso mudou completamente a forma como eu trabalho: antes, eu lia uma tarefa, quebrava a cabeça pensando em como desenvolver e passava horas adaptando código dentro do projeto. Hoje, meu fluxo é outro — leio a demanda, abstraio as regras de negócio dentro da arquitetura, monto uma especificação e mando para um agente executar. No fim, reviso os testes de cada regra e valido tudo. Não quebro mais a cabeça tentando inverter árvore binária; meu foco virou manter o projeto limpo e fiel ao que foi especificado.',
+        'Só que essa produtividade toda tem um preço, e ele pesa nos tokens. Tenho visto empresas queimando o orçamento anual de IA em poucas semanas — e, na real, o problema não é só o preço dos modelos, mas a forma como usamos as ferramentas. Eu mesmo já queimei tokens em pelo menos 3 modelos diferentes só para terminar tarefas pessoais. Além disso, mantenho agentes rodando 24/7 no meu Hermes, então sinto na pele quanto custa deixar 4 modelos diferentes trabalhando sem parar.',
+        'Passei meses buscando uma saída até que tudo clicou assistindo a um vídeo do Fireship sobre uma linguagem chamada Odin. Fiquei vidrado por dois motivos: ela tem fortes inspirações no Delphi (a primeira linguagem que aprendi) e é construída ao redor de Data-Oriented Design (DOD). Quando vi uma linguagem feita para otimizar cálculos pesados de motores de jogos, só consegui pensar em uma coisa: usar essa eficiência bruta para enxugar o consumo de tokens antes das requisições sequer saírem para a LLM. Assim nasceu o Context Engine.',
+      ],
+      sections: [
+        {
+          label: '01 // Por que Odin & DOD',
+          title: 'Saindo do Middleware em Python para Arena por Requisição',
+          paragraphs: [
+            'A maioria das tentativas de gerenciar contexto de LLMs roda dentro do próprio processo do agente, em Python ou Node, alocando milhares de objetos na heap, copiando strings a cada passo e dependendo de garbage collector. Para um proxy que intercepta cada turno de um loop agêntico, eu queria o extremo oposto: o gerenciador de contexto nunca poderia virar o gargalo da chamada.',
+            'No Context Engine, toda alocação de um ciclo de requisição vive dentro de uma Request_Arena sobre memória virtual. Quando o turno termina, a arena inteira é liberada em O(1). As mensagens, os scores e os histogramas de frequência ficam em três arrays planos paralelos, com strings zero-copy apontando diretamente para o buffer da requisição. O resultado é um binário estático único, sem dependências externas além da libcurl do sistema para TLS.',
+          ],
+        },
+        {
+          label: '02 // Tokenizer SoA & BM25 Híbrido',
+          title: 'Velocidade de Motor de Jogo sem Perder Contexto Crítico',
+          paragraphs: [
+            'Para decidir o que fica e o que sai da janela de contexto com precisão, implementei um tokenizador BPE (cl100k_base) próprio em Odin sobre uma trie plana em Structure of Arrays (SoA): as arestas de 1 byte ficam compactas em cache, o primeiro nível reside em L1 e tokens folha de 2 bytes retornam em O(1) via flag empacotada em root2_next. Para montar os histogramas de frequência, uma tabela hash L1 na pilha deduplica os termos antes de um radix sort LSD adaptativo.',
+            'Mas velocidade sozinha não basta se a poda jogar fora o fato mais importante da conversa. Nos meus testes Needle in a Haystack (NIaH), descobri um problema clássico do BM25 puro sobre IDs BPE: " database", "Database" e "DATABASE" viram tokens distintos — e uma pergunta em português ("credencial confidencial") tinha zero interseção com um identificador em inglês no log (CONFIDENTIAL_TOKEN_ALPHA). Resolvi isso construindo um índice lexical normalizado paralelo (case/acento-folded, split de camelCase/snake_case, stem de 6 bytes e expansão bilíngue PT↔EN na query) somado a um sinal de saliência para entidades críticas como constantes e IPs.',
+          ],
+        },
+        {
+          label: '03 // Contexto Agêntico, Filtros & TOON',
+          title: 'Enxugando Logs de Terminal e Eliminando Erros HTTP 400',
+          paragraphs: [
+            'Em loops ReAct, o maior desperdício não está no diálogo — está nas saídas gigantes de ferramentas: 250 testes passando no cargo test, barras de progresso com escapes ANSI, dumps de docker/kubectl/terraform ou arquivos de código inteiros lidos só para conferir assinaturas. Inspirado em ferramentas determinísticas como o RTK (Rust Token Killer), adicionei um compressor em passagem linear (sem regex) que limpa ruído, minifica JSON sem perda, deduplica logs repetidos com normalização de timestamp, extrai apenas assinaturas de código (-kind code) e salva o bruto em disco (-tee-dir) para lazy-load se o agente precisar.',
+            'Na hora de podar o histórico, o motor aplica poda atômica em pares: uma chamada tool_calls do assistente e sua resposta role: "tool" são mantidas ou removidas juntas, eliminando erros HTTP 400 por IDs órfãos. O histórico antigo é serializado no formato tabular TOON — que nos nossos testes reduziu 60,7% do overhead sintático em relação ao JSON — enquanto os turnos ativos mais recentes seguem em JSON nativo para total compatibilidade com o protocolo de tool calling.',
+          ],
+        },
+        {
+          label: '04 // Benchmarks & Números Reais',
+          title: 'O Que Medimos Contra o MiniMax-M3 e no Hardware Real',
+          paragraphs: [
+            'Antes de abrir o código, coloquei o proxy para rodar contra o MiniMax-M3 em cenários reais e de estresse. Em um histórico longo de 81 mensagens (40 turnos ReAct-like), a entrada caiu de 33.789 para 8.118 tokens — 76% de economia mantendo a resposta coerente sobre o tema central da conversa.',
+            'No teste de estresse NIaH com 484 mensagens (96.658 tokens de logs SRE), a poda de 91,3% não só resgatou a agulha enterrada no meio do histórico como derrubou o Time to First Token (TTFT) de 5,19 segundos para 0,94 segundos (~5,5× mais rápido). Internamente, com o cache incremental Message_Cache entre turnos e o retrabalho do tokenizer SoA, o ciclo típico de 32 KB roda em 0,38 ms, o cenário pesado de 200 KB em 0,45 ms e a atualização pós-stream de 2 KB em 17 µs — menos de 0,05% do tempo total de uma chamada de LLM.',
+          ],
+        },
+        {
+          label: '05 // Ecossistema Drop-in',
+          title: 'Plugando em Hermes Agent, OpenClaw, pi.dev e Claude Code',
+          paragraphs: [
+            'Não fazia sentido criar uma ferramenta que exigisse reescrever cada agente. O Context Engine sobe como um proxy HTTP multi-thread concorrente compatível com a API OpenAI (incluindo GET /v1/models anunciando janela de 128k para passar nos probes automáticos de agentes) e também funciona direto no terminal como wrapper (run), filtro via pipe (filter), auditoria de histórico (discover) e dashboard de economia (gain).',
+            'Com o subcomando context-engine init, ele já gera configurações e extensões prontas para Hermes Agent, pi.dev (pidotdev), OpenClaw, Claude Code (hook PreToolUse) e shell — além de aceitar regras declarativas customizadas em arquivo externo (-rules) sem precisar recompilar o binário.',
+          ],
+        },
+        {
+          label: '06 // Trade-offs & Open Source',
+          title: 'Código Aberto, Transparência e Próximos Passos',
+          paragraphs: [
+            'Não existe bala de prata em engenharia. Nos documentos técnicos do repositório deixei explícitos tanto os ganhos quanto os limites do retrieval lexical — por exemplo, perguntas puras de síntese global onde nenhum termo da query aparece nas mensagens antigas, e por que manter estabilidade de prefixo para o KV Prompt Caching dos provedores é a próxima grande alavanca de economia.',
+            'O Context Engine está disponível em licença Apache 2.0, com 78 testes automatizados (tracking de memória ativo e zero leaks), benchmarks reproduzíveis e roadmap aberto para as próximas fases (estabilidade de prefixo para Prompt Caching, roteamento dinâmico de schemas tools[] e suporte nativo à API /v1/messages da Anthropic). Se você também está segurando a conta de tokens dos seus agentes, teste nas suas cargas reais e contribua no GitHub.',
+          ],
+        },
+      ],
+    },
   },
 }

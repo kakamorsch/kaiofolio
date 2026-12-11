@@ -15,6 +15,14 @@ describe('ArticlesSection', () => {
     expect(card.attributes('href')).toBe('/articles/machine-readable-engineer')
   })
 
+  it('renders Context Engine article card with correct link', async () => {
+    const wrapper = await mountSuspended(ArticlesSection)
+    const card = wrapper.find('[data-testid="article-card-context-engine"]')
+    expect(card.exists()).toBe(true)
+    expect(card.attributes('href')).toBe('/articles/context-engine')
+    expect(card.text()).toContain('Context Engine')
+  })
+
   it('renders article title from locales', async () => {
     const wrapper = await mountSuspended(ArticlesSection)
     expect(wrapper.text()).toContain('Machine-Readable Engineer')
