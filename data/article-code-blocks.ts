@@ -146,7 +146,26 @@ export const contextEngineCodeBlocks: CodeBlock[][] = [
       ],
     },
   ],
-  // Section 4: Plugando em Hermes, OpenClaw, pi.dev e Claude Code
+  // Section 4: KV Prompt Caching & Eval Ponta a Ponta no MiniMax-M3
+  [
+    {
+      language: 'text',
+      content: [
+        '# Eval ao vivo no MiniMax-M3 (scripts/eval_e2e.py — budget 3000)',
+        '# Bloco A: 8 tarefas reais com ruído (cargo test, pytest, git diff, k8s, tf, clippy)',
+        'raw            | Pass@1: 8/8 (100%) | 35.006 tok        | TTFT 1.114 ms',
+        'classic        | Pass@1: 8/8 (100%) |  9.392 tok (-73%) | TTFT   958 ms',
+        'cache_friendly | Pass@1: 8/8 (100%) |  9.269 tok (-74%) | TTFT   793 ms',
+        '',
+        '# Bloco B: Sessão ReAct 10 turnos (KV Cache REAL da API + Multi-Hop PT<->EN)',
+        'Mode           | Multi-Hop | Prompt Tok | KV Hit% | Peak Tok | Eff.Cost (0.1x KV)',
+        'raw            | 5/5       |    227.262 |   81.3% |   42.236 | 61.028 (ref)',
+        'classic        | 5/5       |     29.560 |    9.6% |    3.597 | 27.015 (-55.7%)',
+        'cache_friendly | 5/5       |     27.142 |   67.7% |    3.404 | 10.613 (-82.6%)',
+      ],
+    },
+  ],
+  // Section 5: Plugando em Hermes, OpenClaw, pi.dev e Claude Code
   [
     {
       language: 'sh',
@@ -154,11 +173,11 @@ export const contextEngineCodeBlocks: CodeBlock[][] = [
         '# 1. Compilar o binário estático único',
         'odin build . -out:context-engine -o:speed',
         '',
-        '# 2. Subir o proxy concorrente em modo agent (Hermes / pi.dev / OpenClaw)',
-        './context-engine serve -mode agent -port 8080 -budget 8192 \\',
+        '# 2. Subir o proxy concorrente em modo agent (cache-friendly ligado por padrão)',
+        './context-engine serve -mode agent -cache-friendly -port 8080 -budget 12000 \\',
         '  -upstream https://api.minimax.io/v1/chat/completions -tee-dir /tmp/ce-tee',
         '',
-        '# 3. Gerar integrações prontas ou usar direto no terminal',
+        '# 3. Gerar integrações prontas ou rodar o eval ponta a ponta',
         './context-engine init -target hermes -model MiniMax-M3',
         './context-engine init -target pi -model MiniMax-M3',
         './context-engine init -target openclaw -model MiniMax-M3',
@@ -167,6 +186,6 @@ export const contextEngineCodeBlocks: CodeBlock[][] = [
       ],
     },
   ],
-  // Section 5: Lições, Trade-offs & Open Source
+  // Section 6: Lições, Trade-offs & Open Source
   [],
 ]
